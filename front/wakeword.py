@@ -22,6 +22,9 @@ Placé après le STT, avant l'écho. Deux mécanismes :
 
 Après émission d'un message, une fenêtre de suivi (`command_timeout_s`) reste
 ouverte : un enchaînement / une correction est encore pris sans redire « JOSS ».
+La fenêtre reste ouverte **tant que le bot parle** et repart de zéro **à la fin
+de sa réponse** (`BotStoppedSpeakingFrame`) — sinon elle expirait pendant une
+réponse longue et la relance de l'utilisateur était ignorée (test live 2026-12-02).
 Événements RTVI `wake_word` : `ignored` / `awake` / `listening` / `command` / `asleep`.
 """
 
@@ -34,7 +37,14 @@ import unicodedata
 
 from loguru import logger
 
-from pipecat.frames.frames import CancelFrame, EndFrame, Frame, TranscriptionFrame
+from pipecat.frames.frames import (
+    BotStartedSpeakingFrame,
+    BotStoppedSpeakingFrame,
+    CancelFrame,
+    EndFrame,
+    Frame,
+    TranscriptionFrame,
+)
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.processors.frameworks.rtvi.frames import RTVIServerMessageFrame
 from pipecat.transcriptions.language import Language
@@ -42,7 +52,14 @@ from pipecat.utils.time import time_now_iso8601
 
 DEFAULT_WAKE_WORD = "joss"
 # Variantes de transcription courantes du mot « JOSS » (FR/EN, Parakeet).
-_EXTRA_VARIANTS = {"joss", "josse", "joce", "jos", "josh", "yoss", "jose", "gauss", "jaws"}
+_EXTRA_VARIANTS = {
+    "joss", "josse", "joce", "jos", "josh", "yoss", "jose", "gauss", "jaws",
+    # Parakeet (multilingue) transcrit parfois « JOSS » isolé en cyrillique.
+    "джос", "джосс", "жос", "йос",
+}
+# Variantes trop courantes pour être acceptées en tête de phrase (« Just do it »)
+# — reconnues seulement quand elles constituent tout l'énoncé (« Just. »).
+_SOLO_VARIANTS = {"just"}
 
 
 def _strip_accents(text: str) -> str:
@@ -97,6 +114,10 @@ class WakeWordGate(FrameProcessor):
         self._timer_task: asyncio.Task | None = None
         self._last_user_id = ""
         self._last_language: Language | None = Language.FR
+        self._bot_speaking = False
+
+    def _awake(self) -> bool:
+        return self._bot_speaking or time.monotonic() < self._deadline
 
     def _is_wake_token(self, token: str) -> bool:
         if not token:
@@ -115,6 +136,15 @@ class WakeWordGate(FrameProcessor):
             await self.push_frame(frame, direction)
             return
 
+        if isinstance(frame, BotStartedSpeakingFrame):
+            # Le bot répond dans une session ouverte : on reste éveillé.
+            if self._deadline != 0.0:
+                self._bot_speaking = True
+        elif isinstance(frame, BotStoppedSpeakingFrame) and self._bot_speaking:
+            # Fin de réponse : la fenêtre de suivi repart de maintenant.
+            self._bot_speaking = False
+            self._deadline = time.monotonic() + self._command_timeout_s
+
         if not isinstance(frame, TranscriptionFrame) or not frame.text.strip():
             await self.push_frame(frame, direction)
             return
@@ -123,13 +153,16 @@ class WakeWordGate(FrameProcessor):
         self._last_user_id = frame.user_id
         self._last_language = frame.language
 
-        awake = time.monotonic() < self._deadline
+        awake = self._awake()
         token, end = _first_token(text)
-        has_wake = self._is_wake_token(token)
+        has_wake = self._is_wake_token(token) or (
+            token in _SOLO_VARIANTS and not text[end:].strip(" ,.:;!?-–—»«\"'")
+        )
 
         if not awake and not has_wake:
             if self._deadline != 0.0:  # on vient juste de dépasser la fenêtre
                 self._deadline = 0.0
+                self._bot_speaking = False
                 await self._emit("asleep", "")
             logger.debug(f"WakeWordGate: ignoré (endormi, pas de « {self._wake_word} ») — « {text} »")
             await self._emit("ignored", text)

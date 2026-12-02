@@ -83,3 +83,45 @@ async def test_goes_back_to_sleep_after_window():
 async def test_fuzzy_variant_is_accepted():
     messages, _ = await _run(["Josh raconte une blague"])
     assert messages == ["raconte une blague"]
+
+
+@pytest.mark.asyncio
+async def test_cyrillic_transcription_of_bare_wake_word():
+    # Parakeet a transcrit « JOSS » seul en « Джос? » (test live 2026-12-02)
+    messages, statuses = await _run(["Джос?", "quelle heure est-il"])
+    assert messages == ["quelle heure est-il"]
+    assert statuses[0] == "awake"
+
+
+@pytest.mark.asyncio
+async def test_just_alone_wakes_but_not_at_sentence_start():
+    messages, _ = await _run(["Just.", "dis bonjour"])
+    assert messages == ["dis bonjour"]
+    messages, statuses = await _run(["Just do it"])
+    assert messages == []
+    assert statuses == ["ignored"]
+
+
+@pytest.mark.asyncio
+async def test_follow_up_window_restarts_after_bot_speech():
+    # Réponse plus longue que la fenêtre : la relance doit rester prise, car
+    # la fenêtre repart de la fin de la parole du bot (bug live 2026-12-02).
+    from pipecat.frames.frames import BotStartedSpeakingFrame, BotStoppedSpeakingFrame
+
+    frames = [
+        _tx("JOSS est-ce que tu m'entends"),
+        SleepFrame(0.1),
+        BotStartedSpeakingFrame(),
+        SleepFrame(_TIMEOUT + 0.2),  # le bot parle plus longtemps que la fenêtre
+        BotStoppedSpeakingFrame(),
+        SleepFrame(0.1),
+        _tx("parle plus vite"),
+        SleepFrame(0.1),
+    ]
+    down, _ = await run_test(
+        WakeWordGate(aggregation_silence_s=_AGG, command_timeout_s=_TIMEOUT),
+        frames_to_send=frames,
+        expected_down_frames=None,
+    )
+    messages = [f.text for f in down if isinstance(f, TranscriptionFrame)]
+    assert messages == ["est-ce que tu m'entends", "parle plus vite"]

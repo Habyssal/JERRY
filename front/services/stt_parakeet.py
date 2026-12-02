@@ -22,6 +22,9 @@ _LINGUA_TO_PIPECAT = {
     LinguaLanguage.ENGLISH: Language.EN,
 }
 
+# Au-delà, un texte que lingua ne classe ni FR ni EN est rejeté (charabia).
+_SHORT_UTTERANCE_MAX_WORDS = 2
+
 
 class ParakeetSTTService(SegmentedSTTService):
     """STT local basé sur NeMo ASR (Parakeet TDT), chargé une fois au démarrage (warm-start)."""
@@ -70,8 +73,13 @@ class ParakeetSTTService(SegmentedSTTService):
 
         lingua_language = detect_fr_or_en(text)
         if lingua_language is None:
-            logger.info(f"ParakeetSTTService: rejeté (ni FR ni EN) : [{text}]")
-            return
+            # Énoncé très court (« JOSS », « oui ») : lingua n'a pas assez de texte
+            # pour juger, et Parakeet peut le transcrire en cyrillique (« Джос? »).
+            # On le laisse passer en FR : le mot de réveil fait le tri en aval.
+            if len(text.split()) > _SHORT_UTTERANCE_MAX_WORDS:
+                logger.info(f"ParakeetSTTService: rejeté (ni FR ni EN) : [{text}]")
+                return
+            lingua_language = LinguaLanguage.FRENCH
 
         language = _LINGUA_TO_PIPECAT[lingua_language]
         logger.debug(f"ParakeetSTTService: transcription ({language.value}): [{text}]")
