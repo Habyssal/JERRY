@@ -1,9 +1,8 @@
 """Contexte LLM front + prompt système « JOSS » (LOT 2a).
 
 Utilise le `LLMContext` universel de pipecat 1.3.0 (pas l'ancien
-`OpenAILLMContext`). Le couple d'agrégateurs (`LLMContextAggregatorPair`) tient
-l'historique à jour : tour utilisateur poussé via `LLMMessagesAppendFrame`
-(cf. `turn.LLMTurnAdapter`), réponse assistant réinjectée automatiquement.
+`OpenAILLMContext`). L'historique est tenu par `front/llm/conversation.py`
+(`FrontConversation`) : pas de `LLMContextAggregatorPair` (cf. son docstring).
 """
 
 from __future__ import annotations

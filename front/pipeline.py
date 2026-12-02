@@ -32,7 +32,7 @@ from front.barge_in import BargeInController
 from front.llm.context import build_context
 from front.llm.conversation import FrontConversation, TTFALogger
 from front.llm.probe_tools import register_probe_tools
-from front.llm.service import build_llm_service
+from front.llm.service import build_llm_service, warm_up_llm
 from front.services.stt_parakeet import ParakeetSTTService
 from front.services.tts_kokoro import KokoroTTSServiceFrEn
 from front.wakeword import DEFAULT_WAKE_WORD, WakeWordGate
@@ -40,8 +40,8 @@ from front.wakeword import DEFAULT_WAKE_WORD, WakeWordGate
 
 def build_pipeline() -> tuple[Pipeline, ParakeetSTTService]:
     """Assemble le pipeline LOT 1 + 1.5 + 2a. Kokoro (TTS) charge son modèle dès
-    sa construction ; Parakeet (STT) est chargé via stt.load() (warm-start
-    explicite) ; le LLM est chargé côté Ollama à la première complétion."""
+    sa construction ; Parakeet (STT) est chargé via stt.load() et le LLM via
+    warm_up_llm() (warm-start explicites, cf. run())."""
     transport = LocalAudioTransport(
         LocalAudioTransportParams(
             audio_in_enabled=True,
@@ -93,6 +93,9 @@ async def run():
 
     logger.info("Warm-start: chargement du modèle Parakeet (STT)...")
     stt.load()
+
+    logger.info("Warm-start: chargement du LLM front (Ollama)...")
+    await warm_up_llm()
 
     worker = PipelineWorker(
         pipeline,
