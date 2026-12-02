@@ -14,6 +14,7 @@ from pipecat.transcriptions.language import Language
 from pipecat.utils.time import time_now_iso8601
 
 from front.langfilter import build_detector, detect_fr_or_en
+from front.wakeword import looks_like_wake_word
 
 DEFAULT_MODEL_NAME = "nvidia/parakeet-tdt-0.6b-v3"
 
@@ -21,9 +22,6 @@ _LINGUA_TO_PIPECAT = {
     LinguaLanguage.FRENCH: Language.FR,
     LinguaLanguage.ENGLISH: Language.EN,
 }
-
-# Au-delà, un texte que lingua ne classe ni FR ni EN est rejeté (charabia).
-_SHORT_UTTERANCE_MAX_WORDS = 2
 
 
 class ParakeetSTTService(SegmentedSTTService):
@@ -73,10 +71,11 @@ class ParakeetSTTService(SegmentedSTTService):
 
         lingua_language = detect_fr_or_en(text)
         if lingua_language is None:
-            # Énoncé très court (« JOSS », « oui ») : lingua n'a pas assez de texte
-            # pour juger, et Parakeet peut le transcrire en cyrillique (« Джос? »).
-            # On le laisse passer en FR : le mot de réveil fait le tri en aval.
-            if len(text.split()) > _SHORT_UTTERANCE_MAX_WORDS:
+            # Seule exception : « JOSS » isolé, que lingua ne sait pas classer et
+            # que Parakeet (multilingue) peut écrire en cyrillique (« Джос? »).
+            # Tout autre énoncé non FR/EN — y compris court (« Нет. », « Вот. »)
+            # — reste rejeté (régression constatée en live le 2026-12-02).
+            if not looks_like_wake_word(text):
                 logger.info(f"ParakeetSTTService: rejeté (ni FR ni EN) : [{text}]")
                 return
             lingua_language = LinguaLanguage.FRENCH

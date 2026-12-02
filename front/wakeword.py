@@ -89,6 +89,17 @@ def _levenshtein(a: str, b: str) -> int:
     return prev[-1]
 
 
+def looks_like_wake_word(text: str, wake_word: str = DEFAULT_WAKE_WORD) -> bool:
+    """Vrai si `text` commence par le mot de réveil (ou une variante). Sert au
+    STT pour ne pas jeter « JOSS » isolé que lingua ne sait pas classer."""
+    token, end = _first_token(text)
+    if not token:
+        return False
+    if token in _EXTRA_VARIANTS or _levenshtein(token, wake_word) <= 1:
+        return True
+    return token in _SOLO_VARIANTS and not text[end:].strip(" ,.:;!?-–—»«\"'")
+
+
 class WakeWordGate(FrameProcessor):
     """Filtre + agrège les transcriptions : un tour adressé via « JOSS » = un message."""
 

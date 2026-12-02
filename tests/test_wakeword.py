@@ -125,3 +125,13 @@ async def test_follow_up_window_restarts_after_bot_speech():
     )
     messages = [f.text for f in down if isinstance(f, TranscriptionFrame)]
     assert messages == ["est-ce que tu m'entends", "parle plus vite"]
+
+
+def test_looks_like_wake_word_for_stt_language_bypass():
+    from front.wakeword import looks_like_wake_word
+
+    for text in ["Джос?", "Jos.", "JOSS", "Just.", "Josh, quelle heure"]:
+        assert looks_like_wake_word(text), text
+    # Bruits courts transcrits en russe / charabia : rejetés comme avant.
+    for text in ["Нет.", "Вот.", "Meu.", "Just do it", "Pruine."]:
+        assert not looks_like_wake_word(text), text
