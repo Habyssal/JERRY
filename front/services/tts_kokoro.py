@@ -2,8 +2,9 @@
 mais le backend espeak-ng installé ici n'accepte que le code locale "fr-fr"
 (confirmé manuellement avec kokoro_onnx.Kokoro.create(..., lang="fr-fr")).
 
-Bilingue FR/EN : la langue ET la voix sont mutées par tour de parole via
-set_language(), en fonction de la langue détectée côté STT (front/langfilter.py).
+Sortie **française en permanence** depuis le 2026-12-02 (décision utilisateur) :
+la voix FR (`ff_siwis`) est posée à la construction et n'est plus mutée par tour.
+`set_language()` reste disponible (bilingue FR/EN du LOT 1) mais n'est plus appelé.
 """
 
 from pipecat.services.kokoro.tts import KokoroTTSService

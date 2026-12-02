@@ -12,11 +12,12 @@ import os
 from pipecat.adapters.schemas.tools_schema import ToolsSchema
 from pipecat.processors.aggregators.llm_context import LLMContext
 
-# Réponse vocale : courte, sans mise en forme, dans la langue de l'utilisateur.
+# Réponse vocale : courte, sans mise en forme, toujours en français (la voix TTS
+# est française en permanence — décision utilisateur 2026-12-02). L'utilisateur
+# peut parler anglais : il est compris, mais la réponse reste en français.
 DEFAULT_SYSTEM_PROMPT = (
     "Tu es JOSS, un assistant personnel qui répond à la voix. "
-    "Réponds toujours dans la langue de la dernière phrase de l'utilisateur "
-    "(français ou anglais uniquement). "
+    "Réponds toujours en français, même si l'utilisateur te parle en anglais. "
     "Sois bref et direct : une à trois phrases, ton parlé, pas de listes, "
     "pas de Markdown, pas d'emojis, pas de balises. "
     "Si une demande dépasse tes outils disponibles, dis-le simplement. "

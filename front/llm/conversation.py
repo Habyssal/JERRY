@@ -13,7 +13,7 @@ Position dans le pipeline : **juste après le LLM**
 
 - `TranscriptionFrame` (tour agrégé par `WakeWordGate`, qui a traversé le LLM
   sans être touché) : on interrompt tout tour en cours (`broadcast_interruption`),
-  on mute la langue TTS, on ajoute le message `user` à l'historique et on pousse
+  on ajoute le message `user` à l'historique et on pousse
   un `LLMContextFrame` **en amont** vers le LLM.
 - `LLMTextFrame` (réponse assistant, streamée) : accumulée pour l'historique et
   **transmise** au TTS.
@@ -186,8 +186,9 @@ class FrontConversation(FrameProcessor):
         self._assistant_buf = []
         self._pending_tool_calls.clear()
 
-        if frame.language is not None:
-            self._tts.set_language(frame.language)
+        # Sortie verrouillée en français (décision utilisateur 2026-12-02) : on ne
+        # mute plus la voix TTS selon la langue détectée — sinon une question en
+        # anglais faisait lire une réponse française avec la voix anglaise.
 
         self.turn_at = time.monotonic()
         self._append_user_text(text)
